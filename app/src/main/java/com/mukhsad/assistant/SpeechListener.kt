@@ -14,7 +14,7 @@ class SpeechListener(
 ) {
     private var recognizer: SpeechRecognizer? = null
 
-    fun start(language: String) {
+    fun start(language: String, offline: Boolean) {
         stop()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) { onFailure(-1); return }
         val r = SpeechRecognizer.createSpeechRecognizer(context)
@@ -39,6 +39,7 @@ class SpeechListener(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
         })
     }
 

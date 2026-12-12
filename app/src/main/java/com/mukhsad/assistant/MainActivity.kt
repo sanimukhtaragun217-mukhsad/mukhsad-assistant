@@ -2,6 +2,7 @@ package com.mukhsad.assistant
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +33,9 @@ class MainActivity : AppCompatActivity() {
     private var session = 0
     private var listenHausa = true
     private var pendingCall: String? = null
+    private var offline = false
+    private var halted = false
+    private lateinit var orb: OrbView
 
     private val listenTask = Runnable { startListening() }
     private val timeoutTask = Runnable { sleep(); listenSoon() }
@@ -44,6 +48,7 @@ class MainActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         heard = findViewById(R.id.heard)
         reply = findViewById(R.id.reply)
+        orb = findViewById(R.id.orb)
         device = DeviceActions(this)
         speaker = Speaker(this)
         listener = SpeechListener(this, ::onHeard, ::onSpeechError)
@@ -56,16 +61,20 @@ class MainActivity : AppCompatActivity() {
             listenHausa = !listenHausa
             prefs.edit().putBoolean("hausa", listenHausa).apply()
             label()
+            halted = false
             if (!busy) listenSoon()
         }
         findViewById<Button>(R.id.talk).setOnClickListener {
             if (!busy) {
                 pendingCall = null
+                halted = false
+                offline = false
                 mode = Mode.COMMAND
                 startTimeout()
                 listenSoon()
             }
         }
+        orb.setOnClickListener { findViewById<Button>(R.id.talk).performClick() }
         findViewById<Button>(R.id.settings).setOnClickListener { showSettings() }
 
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO,
@@ -75,6 +84,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         active = true
+        halted = false
+        offline = false
         listenSoon()
     }
 
@@ -106,22 +117,48 @@ class MainActivity : AppCompatActivity() {
         handler.postDelayed(listenTask, delay)
     }
 
+    private fun show(text: String, color: String) {
+        status.text = text
+        status.setTextColor(Color.parseColor(color))
+        orb.color = Color.parseColor(color)
+    }
+
     private fun startListening() {
-        if (!active || busy) return
+        if (!active || busy || halted) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED) {
-            status.text = "Ka ba da izinin Microphone"
+            show("Ka ba da izinin Microphone", "#F87171")
             return
         }
-        status.text = if (mode == Mode.SLEEP) "Sauraro... / Listening" else "Ina jinka / Go ahead"
-        listener.start(if (listenHausa) "ha-NG" else "en-NG")
+        // Without internet, only an English offline pack can be expected to work
+        val noNet = offline || !device.isOnline()
+        val where = if (noNet) " (offline, English)" else ""
+        if (mode == Mode.SLEEP) show("Sauraro... / Listening$where", "#4ADE80")
+        else show("Ina jinka / Go ahead$where", "#38BDF8")
+        val language = if (noNet) "en-US" else if (listenHausa) "ha-NG" else "en-NG"
+        listener.start(language, noNet)
     }
 
     private fun onSpeechError(code: Int) {
-        if (!active || busy) return
-        // 6 and 7 only mean nobody spoke
-        if (code != 6 && code != 7) heard.text = "Speech error: $code"
-        listenSoon(if (code == 6 || code == 7) 400L else 2000L)
+        if (!active || busy || halted) return
+        when (code) {
+            // Nobody spoke
+            6, 7 -> listenSoon()
+            // Network or language problem: try offline once, then stop and explain
+            1, 2, 4, 11, 12, 13 -> {
+                if (!offline) { offline = true; listenSoon(); return }
+                halted = true
+                sleep()
+                show("An tsaya / Paused", "#F87171")
+                reply.text = "Ban iya gane murya ba (error $code).\n\n" +
+                    "1. Kunna data ko Wi-Fi, sannan ka danna Talk.\n" +
+                    "2. Don amfani ba data: Settings, sai Offline voice, " +
+                    "ka sauke English (US)."
+                speaker.speak("Ban iya jin ka ba. Ka duba intanet.", true) {}
+            }
+            9 -> show("Ka ba Google app izinin Microphone", "#F87171")
+            else -> listenSoon(2000)
+        }
     }
 
     private fun say(text: String, hausa: Boolean, next: Mode = Mode.SLEEP, then: () -> Unit = {}) {
@@ -130,7 +167,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(timeoutTask)
         listener.stop()
         reply.text = text
-        status.text = "Magana / Speaking"
+        show("Magana / Speaking", "#F5C542")
         speaker.speak(text, hausa) {
             busy = false
             mode = next
@@ -154,7 +191,7 @@ class MainActivity : AppCompatActivity() {
             Mode.SLEEP -> {
                 val rest = CommandParser.afterWake(text)
                 if (rest == null) { listenSoon(); return }
-                status.text = "Wake word detected"
+                show("Na ji ka / Wake word detected", "#F5C542")
                 if (rest.isEmpty()) greet(hausa) else execute(rest, raw, hausa)
             }
             Mode.COMMAND -> {
@@ -166,7 +203,7 @@ class MainActivity : AppCompatActivity() {
                 handler.removeCallbacks(timeoutTask)
                 sleep()
                 if (number != null && CommandParser.isYes(text)) {
-                    status.text = "Aiwatarwa / Executing"
+                    show("Aiwatarwa / Executing", "#C084FC")
                     if (!device.call(number)) say(if (hausa) "Kira bai yiwu ba." else "I could not make the call.", hausa)
                     else listenSoon(2000)
                 } else {
@@ -178,9 +215,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun execute(text: String, raw: String, hausa: Boolean) {
         handler.removeCallbacks(timeoutTask)
-        status.text = "Aiwatarwa / Executing"
+        show("Aiwatarwa / Executing", "#C084FC")
+        run(CommandParser.parse(text), raw, hausa)
+    }
 
-        when (val command = CommandParser.parse(text)) {
+    private fun done(ok: Boolean, ha: String, en: String, hausa: Boolean) =
+        say(if (ok) { if (hausa) ha else en }
+            else { if (hausa) "Wannan bai yiwu ba." else "That did not work." }, hausa)
+
+    private fun run(command: Command, raw: String, hausa: Boolean) {
+        when (command) {
             is Command.Call -> {
                 val digits = command.target.replace(" ", "")
                 val contact = if (digits.matches(Regex("\\+?\\d{3,}"))) digits to digits
@@ -214,6 +258,34 @@ class MainActivity : AppCompatActivity() {
             Command.Status -> say(device.status(hausa), hausa)
             Command.Stop -> say(if (hausa) "To." else "Okay.", hausa)
             Command.Ask -> askAi(raw, hausa)
+            is Command.Volume -> {
+                device.volume(command.up)
+                done(true, "To.", "Done.", hausa)
+            }
+            is Command.Media -> {
+                device.media(command.action)
+                done(true, "To.", "Done.", hausa)
+            }
+            is Command.Alarm -> done(device.alarm(command.hour, command.minute),
+                "Na bude alarm.", "Alarm ready.", hausa)
+            is Command.Timer -> done(device.timer(command.seconds),
+                "Na saita lokaci.", "Timer ready.", hausa)
+            Command.Camera -> done(device.camera(), "Na bude kyamara.", "Opening camera.", hausa)
+            is Command.Navigate -> done(device.navigate(command.place),
+                "Ina nuna maka hanya.", "Showing the way.", hausa)
+            is Command.Search -> done(device.search(command.query),
+                "Ina bincikawa.", "Searching.", hausa)
+            is Command.Network -> done(device.networkSettings(command.wifi),
+                "Ga settings, ka kunna da hannunka.", "Here are the settings.", hausa)
+            is Command.Message -> {
+                val contact = device.findContact(command.target)
+                if (contact == null) {
+                    say(if (hausa) "Ban samu wannan sunan ba." else "I could not find that contact.", hausa)
+                } else {
+                    done(device.message(contact.second), "Rubuta sakon, ka tura.",
+                        "Type your message and send it.", hausa)
+                }
+            }
         }
     }
 
@@ -237,7 +309,19 @@ class MainActivity : AppCompatActivity() {
                 else "I could not get an answer. ${e.message}"
             }
             runOnUiThread {
-                if (mySession == session) say(answer, hausa, Mode.COMMAND)
+                if (mySession != session) return@runOnUiThread
+                busy = false
+                if (!answer.trim().startsWith("CMD:")) {
+                    say(answer, hausa, Mode.COMMAND)
+                    return@runOnUiThread
+                }
+                val command = CommandParser.parse(
+                    CommandParser.normalize(answer.trim().removePrefix("CMD:")))
+                if (command == Command.Ask) {
+                    say(if (hausa) "Ban gane ba." else "I did not understand.", hausa)
+                } else {
+                    run(command, question, hausa)
+                }
             }
         }.start()
     }
@@ -266,6 +350,7 @@ class MainActivity : AppCompatActivity() {
                     .apply()
             }
             .setNegativeButton("Cancel", null)
+            .setNeutralButton("Offline voice") { _, _ -> device.voiceSettings() }
             .show()
     }
 }

@@ -12,7 +12,13 @@ object GeminiClient {
         fun parts(text: String) = JSONArray().put(JSONObject().put("text", text))
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", parts(
-                "You are MUKHSAD, a voice assistant. Reply in $language, " +
+                "You are MUKHSAD, a voice assistant on an Android phone. " +
+                "If the user wants a phone action, reply with only one line starting " +
+                "'CMD: ' followed by one of these English forms: call NAME, open APP, " +
+                "turn on flashlight, turn off flashlight, set alarm HOUR MINUTE (24 hour), " +
+                "set timer N minutes, volume up, volume down, play music, pause, next song, " +
+                "open camera, open wifi, navigate to PLACE, send message to NAME, " +
+                "search QUERY, status. Otherwise reply in $language, " +
                 "in at most three short sentences, plain text only.")))
             .put("contents", JSONArray().put(
                 JSONObject().put("role", "user").put("parts", parts(question))))
