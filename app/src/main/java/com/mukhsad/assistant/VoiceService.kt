@@ -168,9 +168,9 @@ class VoiceService : Service() {
             return
         }
         val grammar = when (mode) {
-            Mode.SLEEP -> "[\\"hello\\", \\"hello muck sad\\", \\"muck sad\\", \\"hello mook sad\\", " +
-                "\\"mook sad\\", \\"mac sad\\", \\"max sad\\", \\"[unk]\\"]"
-            Mode.CONFIRM -> "[\\"yes\\", \\"okay\\", \\"yeah\\", \\"no\\", \\"cancel\\", \\"[unk]\\"]"
+            Mode.SLEEP -> "[\"hello\", \"hello muck sad\", \"muck sad\", \"hello mook sad\", " +
+                "\"mook sad\", \"mac sad\", \"max sad\", \"[unk]\"]"
+            Mode.CONFIRM -> "[\"yes\", \"okay\", \"yeah\", \"no\", \"cancel\", \"[unk]\"]"
             Mode.COMMAND -> null
         }
         try {
