@@ -11,8 +11,8 @@ android {
         applicationId = "com.mukhsad.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
         // The emulator test passes -PemulatorTest; phones only need the ARM libraries
         ndk {
             if (project.hasProperty("emulatorTest")) abiFilters += "x86_64"

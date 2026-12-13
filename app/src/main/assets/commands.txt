@@ -1,0 +1,108 @@
+turn on flashlight
+turn off flashlight
+turn on the torch
+turn off the torch
+flashlight on
+flashlight off
+volume up
+volume down
+play music
+pause
+pause video
+stop video
+stop the video
+next song
+open camera
+take a photo
+take a picture
+go home
+go back
+go back home
+go back to home screen
+go to home screen
+home screen
+exit
+close app
+check my email
+check my messages
+open settings
+open wifi
+turn on data
+status
+battery
+what time is it
+set alarm
+set timer
+minutes
+seconds
+hours
+a m
+p m
+take a note
+read my notes
+delete my notes
+change language
+speak hausa
+speak english
+good morning
+good afternoon
+good evening
+good bye
+goodbye
+stop
+cancel
+thank you
+who are you
+what can you do
+how are you
+business advice
+give me business advice
+marketing advice
+money advice
+study advice
+health advice
+life advice
+i have a headache
+i am stressed
+tell me more
+more
+why
+search
+navigate to
+send message to
+what is
+plus
+minus
+times
+divided by
+percent of
+zero
+one
+two
+three
+four
+five
+six
+seven
+eight
+nine
+ten
+eleven
+twelve
+thirteen
+fourteen
+fifteen
+sixteen
+seventeen
+eighteen
+nineteen
+twenty
+thirty
+forty
+fifty
+sixty
+seventy
+eighty
+ninety
+hundred
+thousand

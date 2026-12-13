@@ -81,3 +81,14 @@ jobs:
           target: google_apis
           arch: x86_64
           script: bash .github/test-install.sh
+
+  test-speech:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq espeak-ng ffmpeg
+          pip install vosk
+          curl -fL --retry 3 -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+          unzip -q model.zip
+          python3 .github/test-speech.py vosk-model-small-en-us-0.15

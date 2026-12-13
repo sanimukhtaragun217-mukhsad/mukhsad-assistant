@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -49,6 +51,8 @@ class VoiceService : Service() {
     private fun t(en: String, ha: String) = if (listenHausa) ha else en
     private var misses = 0
     private var takingNote = false
+    private var commands: String? = null
+    private val tone by lazy { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }
 
     private var mode = Mode.SLEEP
     private var busy = false
@@ -134,6 +138,7 @@ class VoiceService : Service() {
         if (busy) return
         pendingCall = null
         onlineFailed = false
+        commands = null
         mode = Mode.COMMAND
         startTimeout()
         listenSoon()
@@ -164,17 +169,19 @@ class VoiceService : Service() {
         val loaded = model ?: return
         if (closed || busy) return
         stopMic()
-        // Hausa commands need the online engine; everything else works offline
-        if (mode == Mode.COMMAND && listenHausa && !onlineFailed && device.isOnline()) {
-            show("Ina jinka (Hausa)", "#38BDF8")
-            online.start("ha-NG", false)
+        // With data, Google's engine understands Nigerian accents and Hausa far better
+        if (mode == Mode.COMMAND && !onlineFailed && device.isOnline()) {
+            show(t("Go ahead (online)", "Ina jinka (online)"), "#38BDF8")
+            online.start(if (listenHausa) "ha-NG" else "en-NG", false)
             return
         }
         val grammar = when (mode) {
             Mode.SLEEP -> "[\"hello\", \"hello muck sad\", \"muck sad\", \"hello mook sad\", " +
                 "\"mook sad\", \"mac sad\", \"max sad\", \"hey muck sad\", \"hey mook sad\", \"[unk]\"]"
             Mode.CONFIRM -> "[\"yes\", \"okay\", \"yeah\", \"no\", \"cancel\", \"[unk]\"]"
-            Mode.COMMAND -> null
+            // A note can be any words; everything else is matched to known phrases
+            Mode.COMMAND -> if (takingNote) null
+                else commands ?: Grammar.build(this, device).also { commands = it }
         }
         try {
             val r = if (grammar == null) Recognizer(loaded, 16000f)
@@ -182,7 +189,11 @@ class VoiceService : Service() {
             recognizer = r
             mic = SpeechService(r, 16000f).also { it.startListening(offlineListener) }
             if (mode == Mode.SLEEP) show(t("Say: Hey MUKHSAD", "Ka ce: Hey MUKHSAD"), "#4ADE80")
-            else show(t("Go ahead, I am listening", "Ina jinka"), "#38BDF8")
+            else {
+                show(t("Go ahead, I am listening", "Ina jinka"), "#38BDF8")
+                // A short beep tells the user when to start speaking
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+            }
         } catch (e: Exception) {
             show("Microphone: ${e.message}", "#F87171")
             listenSoon(3000)
@@ -191,9 +202,10 @@ class VoiceService : Service() {
 
     private val offlineListener = object : RecognitionListener {
         override fun onResult(hypothesis: String?) {
-            val text = JSONObject(hypothesis ?: return).optString("text")
-                .replace("[unk]", "").trim()
+            val heard = JSONObject(hypothesis ?: return).optString("text")
+            val text = heard.replace("[unk]", "").trim()
             if (text.isNotEmpty()) onHeard(text)
+            else if (heard.isNotEmpty() && mode == Mode.COMMAND && !busy) notUnderstood(listenHausa)
         }
         override fun onPartialResult(hypothesis: String?) {}
         override fun onFinalResult(hypothesis: String?) {}

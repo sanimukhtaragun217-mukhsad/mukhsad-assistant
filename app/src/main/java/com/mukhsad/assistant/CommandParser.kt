@@ -136,7 +136,7 @@ object CommandParser {
         }
         Regex("^(?:take (?:a )?note|make (?:a )?note|note that|remember that|rubuta cewa)(?: (.*))?$")
             .find(t)?.let { return Command.Note(it.groupValues[1]) }
-        if (Regex("^(go home|go to home|exit|exit app|close app|close the app|go back|fita|koma gida)$")
+        if (Regex("^((go )?(back )?(to )?(the )?home( screen)?|go back|exit|exit app|close app|close the app|fita|koma gida)$")
                 .containsMatchIn(t)) return Command.Home
 
         if (Regex("\\b(flashlight|flash light|torch|fitila|tocila)\\b").containsMatchIn(t)) {

@@ -28,6 +28,7 @@ class CommandParserTest {
         assertEquals("2500 naira 6 30 0 8 0", CommandParser.digits("two thousand five hundred naira six thirty zero eight zero"))
         assertEquals(Command.Note("buy fuel"), p("take a note buy fuel"))
         assertEquals(Command.Home, p("go home"))
+        assertEquals(Command.Home, p("go back to home screen"))
         assertEquals(Command.Media("pause"), p("stop the video"))
         assertEquals(Command.Stop, p("goodbye"))
         assertEquals(true, Knowledge.answer("give me business advice", false) != null)

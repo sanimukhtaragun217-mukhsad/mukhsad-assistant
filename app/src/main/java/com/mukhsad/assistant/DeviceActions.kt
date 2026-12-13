@@ -36,6 +36,27 @@ class DeviceActions(private val context: Context) {
         true
     } catch (e: Exception) { false }
 
+    fun appNames(): List<String> {
+        val pm = context.packageManager
+        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(main, 0).map {
+            CommandParser.normalize(it.loadLabel(pm).toString())
+        }
+    }
+
+    fun contactNames(): List<String> {
+        if (!allowed(Manifest.permission.READ_CONTACTS)) return emptyList()
+        val names = linkedSetOf<String>()
+        context.contentResolver.query(
+            Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME), null, null, null
+        )?.use { c ->
+            while (c.moveToNext() && names.size < 600) {
+                c.getString(0)?.let { names.add(CommandParser.normalize(it)) }
+            }
+        }
+        return names.filter { it.isNotBlank() }
+    }
+
     // Returns name and number, or null
     fun findContact(wanted: String): Pair<String, String>? {
         if (!allowed(Manifest.permission.READ_CONTACTS)) return null
@@ -83,6 +104,7 @@ class DeviceActions(private val context: Context) {
         var w = wanted.replace(" ", "")
         if (w in setOf("whatsup", "whatsapps", "whatsapp", "watsapp", "whatssapp", "whatsap",
                 "whatsapp")) w = "whatsapp"
+        if (w == "ticktock") w = "tiktok"
         fun key(label: String) = CommandParser.normalize(label).replace(" ", "")
         val match = apps.firstOrNull { key(it.first) == w }
             ?: apps.firstOrNull { w.length >= 3 && key(it.first).contains(w) }
