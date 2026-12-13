@@ -13,6 +13,8 @@ sealed class Command {
     data class Message(val target: String) : Command()
     data class Search(val query: String) : Command()
     object Camera : Command()
+    data class Notifications(val kind: String) : Command()
+    data class Language(val hausa: Boolean?) : Command()
     data class Network(val wifi: Boolean) : Command()
     object Stop : Command()
     object Ask : Command()
@@ -20,7 +22,7 @@ sealed class Command {
 
 object CommandParser {
     // Add here any other spelling the phone writes when you say "Mukhsad"
-    private val wake = Regex("\\b(mukhsad|muksad|mukh sad|muk sad|maksad|hello)\\b")
+    private val wake = Regex("\\b(mukhsad|muksad|mukh sad|muk sad|maksad|muck sad|mook sad|mac sad|max sad|hello)\\b")
     private val hausaWords = setOf("kira", "bude", "kunna", "kashe", "fitila", "nawa", "yaya",
         "menene", "me", "waye", "wane", "ina", "saita", "kara", "rage", "tsayar", "kai", "tura", "bincika", "sannu", "barka", "yaushe", "shin", "don")
     private val englishWords = setOf("call", "open", "turn", "what", "how", "who", "where",
@@ -56,10 +58,32 @@ object CommandParser {
         }
     }
 
+    private val units = listOf("zero", "one", "two", "three", "four", "five", "six", "seven",
+        "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+        "sixteen", "seventeen", "eighteen", "nineteen")
+    private val tens = listOf("twenty", "thirty", "forty", "fifty")
+
+    // The offline engine writes numbers as words: "six thirty" becomes "6 30"
+    fun digits(text: String): String {
+        val out = mutableListOf<String>()
+        var openTens = false
+        for (word in text.split(" ")) {
+            val unit = units.indexOf(word)
+            val ten = tens.indexOf(word)
+            if (openTens && unit in 1..9) {
+                out[out.lastIndex] = (out.last().toInt() + unit).toString()
+            } else if (unit >= 0) out.add(unit.toString())
+            else if (ten >= 0) out.add(((ten + 2) * 10).toString())
+            else out.add(word)
+            openTens = ten >= 0
+        }
+        return out.joinToString(" ")
+    }
+
     fun isYes(text: String) = text in setOf("eh", "e", "ee", "i", "yes", "yeah", "ok", "okay")
 
     fun parse(text: String): Command {
-        val t = text.replace(Regex("^((please|don allah|ka) )+"), "")
+        val t = digits(text).replace(Regex("^((please|don allah|ka) )+"), "")
         if (t in setOf("stop", "cancel", "bari")) return Command.Stop
 
         if (Regex("\\b(flashlight|flash light|torch|fitila|tocila)\\b").containsMatchIn(t)) {
@@ -70,6 +94,14 @@ object CommandParser {
         fun rest(pattern: String) = Regex("^(?:$pattern) (.+)$").find(t)?.groupValues?.get(1)
         val numbers = Regex("\\d+").findAll(t).mapNotNull { it.value.toIntOrNull() }.toList()
 
+        if (has("speak hausa|yi hausa")) return Command.Language(true)
+        if (has("speak english|yi turanci|koma turanci")) return Command.Language(false)
+        if (has("change language|canza yare")) return Command.Language(null)
+        if (has("(check|read)( my)? (e mail|email|mail|gmail)|duba (email|imel)")) {
+            return Command.Notifications("email")
+        }
+        if (has("(check|read)( my)? messages?|duba sako")) return Command.Notifications("message")
+        if (has("notifications?|any update|duba sanarwa")) return Command.Notifications("all")
         if (has("timer|saita lokaci")) {
             val unit = if (has("hour|hours|awa")) 3600 else if (has("second|seconds|dakika")) 1
                        else 60

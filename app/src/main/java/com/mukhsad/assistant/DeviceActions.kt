@@ -1,6 +1,8 @@
 package com.mukhsad.assistant
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.telecom.TelecomManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -58,12 +60,18 @@ class DeviceActions(private val context: Context) {
         return best
     }
 
+    // Works from the background and on the lock screen
     fun call(number: String): Boolean = try {
-        val action = if (allowed(Manifest.permission.CALL_PHONE)) Intent.ACTION_CALL
-                     else Intent.ACTION_DIAL
-        context.startActivity(Intent(action, Uri.fromParts("tel", number, null)))
+        val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        telecom.placeCall(Uri.fromParts("tel", number, null), null)
         true
     } catch (e: Exception) { false }
+
+    fun isLocked() =
+        (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+
+    // Android only lets a background app open screens with "display over other apps"
+    fun canOpenScreens() = Settings.canDrawOverlays(context)
 
     // Returns the app's label and the intent that opens it, or null
     fun findApp(wanted: String): Pair<String, Intent>? {
@@ -72,7 +80,9 @@ class DeviceActions(private val context: Context) {
         val apps = pm.queryIntentActivities(main, 0).map {
             it.loadLabel(pm).toString() to it.activityInfo.packageName
         }
-        val w = wanted.replace(" ", "")
+        var w = wanted.replace(" ", "")
+        if (w in setOf("whatsup", "whatsapps", "whatsapp", "watsapp", "whatssapp", "whatsap",
+                "whatsapp")) w = "whatsapp"
         fun key(label: String) = CommandParser.normalize(label).replace(" ", "")
         val match = apps.firstOrNull { key(it.first) == w }
             ?: apps.firstOrNull { w.length >= 3 && key(it.first).contains(w) }
@@ -82,7 +92,7 @@ class DeviceActions(private val context: Context) {
     }
 
     fun open(intent: Intent): Boolean = try {
-        context.startActivity(intent)
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
     } catch (e: Exception) { false }
 
@@ -131,8 +141,6 @@ class DeviceActions(private val context: Context) {
 
     fun networkSettings(wifi: Boolean) = open(Intent(
         if (wifi) Settings.ACTION_WIFI_SETTINGS else Settings.ACTION_WIRELESS_SETTINGS))
-
-    fun voiceSettings() = open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
 
     fun isOnline(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

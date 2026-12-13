@@ -18,5 +18,10 @@ class CommandParserTest {
         assertEquals(Command.Message("yakubu"), p("Tura saƙo zuwa Yakubu"))
         assertEquals(Command.Camera, p("Open camera"))
         assertEquals(Command.Ask, p("Menene sunanka"))
+        assertEquals(Command.Alarm(6, 30), p("set alarm six thirty"))
+        assertEquals(Command.Timer(1500), p("set timer twenty five minutes"))
+        assertEquals(Command.Notifications("email"), p("check my email"))
+        assertEquals(Command.Language(null), p("change language"))
+        assertEquals("", CommandParser.afterWake("hello muck sad"))
     }
 }
