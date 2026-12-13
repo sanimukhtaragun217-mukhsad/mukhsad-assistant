@@ -25,7 +25,7 @@ class CommandParserTest {
         assertEquals("", CommandParser.afterWake("hello muck sad"))
         assertEquals("", CommandParser.afterWake("hey muck sad"))
         assertEquals(Command.Sum("1000"), p("what is twenty five times forty"))
-        assertEquals("2500 6 30 0 8 0", CommandParser.digits("two thousand five hundred six thirty zero eight zero"))
+        assertEquals("2500 naira 6 30 0 8 0", CommandParser.digits("two thousand five hundred naira six thirty zero eight zero"))
         assertEquals(Command.Note("buy fuel"), p("take a note buy fuel"))
         assertEquals(Command.Home, p("go home"))
         assertEquals(Command.Media("pause"), p("stop the video"))
