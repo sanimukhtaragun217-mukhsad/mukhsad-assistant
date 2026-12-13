@@ -12,7 +12,7 @@
         android:background="@drawable/card" android:padding="16dp">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:id="@+id/reply" android:textSize="17sp" android:textColor="#FFFFFF" android:lineSpacingExtra="4dp" android:text="@string/help"/>
     </ScrollView>
-    <Button android:id="@+id/talk" android:layout_width="match_parent" android:layout_height="60dp" android:textSize="18sp" android:background="@drawable/btn_gold" android:textColor="#0B1020" android:textAllCaps="false" android:textStyle="bold" android:text="🎙  Yi magana / Talk"/>
+    <Button android:id="@+id/talk" android:layout_width="match_parent" android:layout_height="60dp" android:textSize="18sp" android:background="@drawable/btn_gold" android:textColor="#0B1020" android:textAllCaps="false" android:textStyle="bold" android:text="🎙  Tap or say: Hey MUKHSAD"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp">
         <Button android:id="@+id/lang" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:layout_marginEnd="8dp" android:background="@drawable/btn_dark" android:textColor="#FFFFFF" android:textAllCaps="false" android:textStyle="bold" android:text=""/>
         <Button android:id="@+id/settings" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:background="@drawable/btn_dark" android:textColor="#FFFFFF" android:textAllCaps="false" android:textStyle="bold" android:text="⚙  Settings"/>

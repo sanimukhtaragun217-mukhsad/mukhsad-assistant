@@ -24,7 +24,7 @@ class VoiceService : Service() {
 
     private enum class Mode { SLEEP, COMMAND, CONFIRM }
 
-    data class State(val status: String = "An tsaya / Stopped", val color: String = "#8892B0",
+    data class State(val status: String = "", val color: String = "#8892B0",
                      val heard: String = "", val reply: String? = null)
 
     companion object {
@@ -45,7 +45,10 @@ class VoiceService : Service() {
     private var mic: SpeechService? = null
     private var recognizer: Recognizer? = null
     private val prefs by lazy { getSharedPreferences("mukhsad", MODE_PRIVATE) }
-    private val listenHausa get() = prefs.getBoolean("hausa", true)
+    private val listenHausa get() = prefs.getBoolean("lang_hausa", false)
+    private fun t(en: String, ha: String) = if (listenHausa) ha else en
+    private var misses = 0
+    private var takingNote = false
 
     private var mode = Mode.SLEEP
     private var busy = false
@@ -68,7 +71,7 @@ class VoiceService : Service() {
         online = SpeechListener(this, ::onOnlineText, ::onOnlineError)
         wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mukhsad:listen").apply { acquire() }
-        show("Ina shiryawa / Loading", "#8892B0")
+        show(t("Loading...", "Ina shiryawa..."), "#8892B0")
         StorageService.unpack(this, "model-en-us", "model",
             { loaded ->
                 if (!closed) {
@@ -76,7 +79,7 @@ class VoiceService : Service() {
                     if (talkWaiting) talk() else listenSoon()
                 }
             },
-            { e -> show("Matsalar model: ${e.message}", "#F87171") })
+            { e -> show("Model: ${e.message}", "#F87171") })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -110,10 +113,10 @@ class VoiceService : Service() {
             Intent(this, VoiceService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "listen")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("MUKHSAD yana saurara")
-            .setContentText("Ka ce: Hello MUKHSAD")
+            .setContentTitle(t("MUKHSAD is listening", "MUKHSAD yana saurara"))
+            .setContentText(t("Say: Hey MUKHSAD", "Ka ce: Hey MUKHSAD"))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Tsayar / Stop", stop).build())
+            .addAction(Notification.Action.Builder(null, t("Stop", "Tsayar"), stop).build())
             .build()
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -136,11 +139,11 @@ class VoiceService : Service() {
         listenSoon()
     }
 
-    private fun sleep() { mode = Mode.SLEEP; pendingCall = null }
+    private fun sleep() { mode = Mode.SLEEP; pendingCall = null; takingNote = false; misses = 0 }
 
     private fun startTimeout() {
         handler.removeCallbacks(timeoutTask)
-        handler.postDelayed(timeoutTask, 12000)
+        handler.postDelayed(timeoutTask, 20000)
     }
 
     private fun listenSoon(delay: Long = 300) {
@@ -163,13 +166,13 @@ class VoiceService : Service() {
         stopMic()
         // Hausa commands need the online engine; everything else works offline
         if (mode == Mode.COMMAND && listenHausa && !onlineFailed && device.isOnline()) {
-            show("Ina jinka / Go ahead (Hausa)", "#38BDF8")
+            show("Ina jinka (Hausa)", "#38BDF8")
             online.start("ha-NG", false)
             return
         }
         val grammar = when (mode) {
             Mode.SLEEP -> "[\"hello\", \"hello muck sad\", \"muck sad\", \"hello mook sad\", " +
-                "\"mook sad\", \"mac sad\", \"max sad\", \"[unk]\"]"
+                "\"mook sad\", \"mac sad\", \"max sad\", \"hey muck sad\", \"hey mook sad\", \"[unk]\"]"
             Mode.CONFIRM -> "[\"yes\", \"okay\", \"yeah\", \"no\", \"cancel\", \"[unk]\"]"
             Mode.COMMAND -> null
         }
@@ -178,8 +181,8 @@ class VoiceService : Service() {
                     else Recognizer(loaded, 16000f, grammar)
             recognizer = r
             mic = SpeechService(r, 16000f).also { it.startListening(offlineListener) }
-            if (mode == Mode.SLEEP) show("Ka ce: Hello MUKHSAD", "#4ADE80")
-            else show("Ina jinka / Go ahead (offline)", "#38BDF8")
+            if (mode == Mode.SLEEP) show(t("Say: Hey MUKHSAD", "Ka ce: Hey MUKHSAD"), "#4ADE80")
+            else show(t("Go ahead, I am listening", "Ina jinka"), "#38BDF8")
         } catch (e: Exception) {
             show("Microphone: ${e.message}", "#F87171")
             listenSoon(3000)
@@ -215,7 +218,7 @@ class VoiceService : Service() {
         handler.removeCallbacks(timeoutTask)
         stopMic()
         state = state.copy(reply = text)
-        show("Magana / Speaking", "#F5C542")
+        show(t("Speaking", "Ina magana"), "#F5C542")
         speaker.speak(text, hausa) {
             busy = false
             mode = next
@@ -233,16 +236,17 @@ class VoiceService : Service() {
         if (closed || busy) return
         state = state.copy(heard = raw)
         val text = CommandParser.normalize(raw)
-        val hausa = CommandParser.isHausa(text, listenHausa)
+        val hausa = listenHausa
 
         when (mode) {
             Mode.SLEEP -> {
                 val rest = CommandParser.afterWake(text)
                 if (rest == null) { listenSoon(); return }
-                show("Na ji ka / Wake word detected", "#F5C542")
+                show(t("I heard you", "Na ji ka"), "#F5C542")
                 if (rest.isEmpty()) greet(hausa) else execute(rest, raw, hausa)
             }
             Mode.COMMAND -> {
+                if (takingNote) { saveNote(raw, hausa); return }
                 val rest = CommandParser.stripWake(text)
                 if (rest.isEmpty()) greet(hausa) else execute(rest, raw, hausa)
             }
@@ -251,7 +255,7 @@ class VoiceService : Service() {
                 handler.removeCallbacks(timeoutTask)
                 sleep()
                 if (number != null && CommandParser.isYes(text.substringBefore(" "))) {
-                    show("Aiwatarwa / Executing", "#C084FC")
+                    show(t("Working on it", "Ina aiwatarwa"), "#C084FC")
                     say(if (hausa) "To, ina kira." else "OK, calling.", hausa) {
                         device.call(number)
                     }
@@ -264,7 +268,7 @@ class VoiceService : Service() {
 
     private fun execute(text: String, raw: String, hausa: Boolean) {
         handler.removeCallbacks(timeoutTask)
-        show("Aiwatarwa / Executing", "#C084FC")
+        show(t("Working on it", "Ina aiwatarwa"), "#C084FC")
         run(CommandParser.parse(text), raw, hausa)
     }
 
@@ -272,11 +276,20 @@ class VoiceService : Service() {
         say(if (ok) { if (hausa) ha else en }
             else { if (hausa) "Wannan bai yiwu ba." else "That did not work." }, hausa)
 
+    private fun chat(text: String, hausa: Boolean) = say(text, hausa, Mode.COMMAND)
+
+    private fun saveNote(text: String, hausa: Boolean) {
+        takingNote = false
+        val old = prefs.getString("notes", "").orEmpty()
+        prefs.edit().putString("notes", if (old.isEmpty()) text else "$old\n$text").apply()
+        chat(if (hausa) "Na rubuta." else "Noted.", hausa)
+    }
+
     private fun run(command: Command, raw: String, hausa: Boolean) {
         val needsScreen = command is Command.OpenApp || command is Command.Alarm ||
             command is Command.Timer || command is Command.Navigate || command is Command.Search ||
             command is Command.Network || command is Command.Message || command == Command.Camera ||
-            command is Command.Notifications
+            command is Command.Notifications || command == Command.Home
         if (needsScreen && device.isLocked()) {
             say(if (hausa) "Ka buɗe wayar tukuna." else "Please unlock the phone first.", hausa)
             return
@@ -286,7 +299,27 @@ class VoiceService : Service() {
                 else "Allow me to display over other apps in Settings.", hausa)
             return
         }
+        if (command != Command.Ask) misses = 0
         when (command) {
+            Command.Home -> done(device.home(), "To.", "OK.", hausa)
+            Command.Morning -> chat((if (hausa) "Barka dai! " else "Good day! ") + device.status(hausa), hausa)
+            is Command.Sum -> chat(if (hausa) "Amsar ita ce ${command.result}." else "The answer is ${command.result}.", hausa)
+            is Command.Note ->
+                if (command.text.isNotEmpty()) saveNote(command.text, hausa)
+                else {
+                    takingNote = true
+                    chat(if (hausa) "Me zan rubuta?" else "What should I write?", hausa)
+                }
+            is Command.Notes -> {
+                val notes = prefs.getString("notes", "").orEmpty()
+                if (command.clear) {
+                    prefs.edit().remove("notes").apply()
+                    chat(if (hausa) "Na goge bayanan." else "Notes deleted.", hausa)
+                } else {
+                    chat(if (notes.isEmpty()) { if (hausa) "Babu bayanai." else "You have no notes." }
+                        else notes.replace("\n", ". "), hausa)
+                }
+            }
             is Command.Call -> {
                 val digits = command.target.replace(" ", "")
                 val contact = if (digits.matches(Regex("\\+?\\d{3,}"))) digits to digits
@@ -317,12 +350,12 @@ class VoiceService : Service() {
                     else -> if (hausa) "Na kashe fitila." else "Flashlight off."
                 }, hausa)
             }
-            Command.Status -> say(device.status(hausa), hausa)
-            Command.Stop -> say(if (hausa) "To." else "Okay.", hausa)
-            Command.Ask -> askAi(raw, hausa)
+            Command.Status -> chat(device.status(hausa), hausa)
+            Command.Stop -> say(if (hausa) "To, sai anjima." else "Okay, goodbye.", hausa)
+            Command.Ask -> converse(raw, hausa)
             is Command.Language -> {
                 val newHausa = command.hausa ?: !listenHausa
-                prefs.edit().putBoolean("hausa", newHausa).apply()
+                prefs.edit().putBoolean("lang_hausa", newHausa).apply()
                 say(if (newHausa) "To, yanzu Hausa." else "OK, English now.", newHausa)
             }
             is Command.Notifications -> {
@@ -361,17 +394,31 @@ class VoiceService : Service() {
         }
     }
 
-    private fun askAi(question: String, hausa: Boolean) {
+    private fun converse(question: String, hausa: Boolean) {
+        val text = CommandParser.stripWake(CommandParser.normalize(question))
+        val known = Knowledge.answer(text, hausa)
         val key = prefs.getString("key", "").orEmpty()
-        val model = prefs.getString("model", null) ?: "gemini-3.8-flash"
-        if (key.isEmpty() || !device.isOnline()) {
-            say(if (hausa) "Don amsa tambaya ina buƙatar intanet da API key."
-                else "I need internet and an API key to answer that.", hausa)
+        val online = key.isNotEmpty() && device.isOnline()
+        // Urgent answers never wait for the internet
+        if (known != null && (known.second || !online)) {
+            misses = 0
+            chat(known.first, hausa)
             return
         }
+        if (online) askAi(question, key, hausa) else notUnderstood(hausa)
+    }
+
+    // Ask again twice, then go quietly back to sleep so background noise is ignored
+    private fun notUnderstood(hausa: Boolean) {
+        if (++misses > 2) { sleep(); listenSoon(); return }
+        chat(if (hausa) "Ban gane ba, sake faɗa." else "Sorry, say that again.", hausa)
+    }
+
+    private fun askAi(question: String, key: String, hausa: Boolean) {
+        val model = prefs.getString("model", null) ?: "gemini-3.8-flash"
         busy = true
         stopMic()
-        show("Ina tunani / Thinking", "#C084FC")
+        show(t("Thinking...", "Ina tunani..."), "#C084FC")
         val mySession = session
         Thread {
             val answer = try {
@@ -390,7 +437,7 @@ class VoiceService : Service() {
                 val command = CommandParser.parse(
                     CommandParser.normalize(answer.trim().removePrefix("CMD:")))
                 if (command == Command.Ask) {
-                    say(if (hausa) "Ban gane ba." else "I did not understand.", hausa)
+                    notUnderstood(hausa)
                 } else {
                     run(command, question, hausa)
                 }

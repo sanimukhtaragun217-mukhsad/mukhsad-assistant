@@ -15,6 +15,11 @@ sealed class Command {
     object Camera : Command()
     data class Notifications(val kind: String) : Command()
     data class Language(val hausa: Boolean?) : Command()
+    data class Note(val text: String) : Command()
+    data class Notes(val clear: Boolean) : Command()
+    data class Sum(val result: String) : Command()
+    object Home : Command()
+    object Morning : Command()
     data class Network(val wifi: Boolean) : Command()
     object Stop : Command()
     object Ask : Command()
@@ -22,7 +27,7 @@ sealed class Command {
 
 object CommandParser {
     // Add here any other spelling the phone writes when you say "Mukhsad"
-    private val wake = Regex("\\b(mukhsad|muksad|mukh sad|muk sad|maksad|muck sad|mook sad|mac sad|max sad|hello)\\b")
+    private val wake = Regex("\\b(?:hey )?(mukhsad|muksad|mukh sad|muk sad|maksad|muck sad|mook sad|mac sad|max sad|hello)\\b")
     private val hausaWords = setOf("kira", "bude", "kunna", "kashe", "fitila", "nawa", "yaya",
         "menene", "me", "waye", "wane", "ina", "saita", "kara", "rage", "tsayar", "kai", "tura", "bincika", "sannu", "barka", "yaushe", "shin", "don")
     private val englishWords = setOf("call", "open", "turn", "what", "how", "who", "where",
@@ -61,30 +66,78 @@ object CommandParser {
     private val units = listOf("zero", "one", "two", "three", "four", "five", "six", "seven",
         "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
         "sixteen", "seventeen", "eighteen", "nineteen")
-    private val tens = listOf("twenty", "thirty", "forty", "fifty")
+    private val tens = listOf("twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+        "eighty", "ninety")
 
     // The offline engine writes numbers as words: "six thirty" becomes "6 30"
     fun digits(text: String): String {
         val out = mutableListOf<String>()
-        var openTens = false
+        var room = 0 // the next number joins the last one if it is smaller than this
         for (word in text.split(" ")) {
             val unit = units.indexOf(word)
             val ten = tens.indexOf(word)
-            if (openTens && unit in 1..9) {
-                out[out.lastIndex] = (out.last().toInt() + unit).toString()
-            } else if (unit >= 0) out.add(unit.toString())
-            else if (ten >= 0) out.add(((ten + 2) * 10).toString())
-            else out.add(word)
-            openTens = ten >= 0
+            val value = if (unit >= 0) unit else if (ten >= 0) (ten + 2) * 10 else null
+            val last = out.lastOrNull()?.toLongOrNull()
+            when {
+                value != null -> {
+                    if (last != null && value in 1 until room) {
+                        out[out.lastIndex] = (last + value).toString()
+                        room = if (value >= 20) 10 else 0
+                    } else {
+                        out.add(value.toString())
+                        room = if (value >= 20) 10 else 0
+                    }
+                }
+                word == "hundred" && last != null -> {
+                    val rest = last % 100
+                    out[out.lastIndex] = (last - rest + maxOf(rest, 1L) * 100).toString()
+                    room = 100
+                }
+                word == "thousand" && last != null -> {
+                    out[out.lastIndex] = (last * 1000).toString()
+                    room = 1000
+                }
+                word == "and" && room >= 100 -> {}
+                else -> { out.add(word); room = 0 }
+            }
         }
         return out.joinToString(" ")
+    }
+
+    // "what is 25 times 40" -> 1000, or null when it is not a sum
+    fun calculate(text: String): String? {
+        val m = Regex("(\\d+) (plus|add|minus|times|multiplied by|x|divided by|percent of) (\\d+)")
+            .find(digits(text)) ?: return null
+        val x = m.groupValues[1].toDoubleOrNull() ?: return null
+        val y = m.groupValues[3].toDoubleOrNull() ?: return null
+        val result = when (m.groupValues[2]) {
+            "plus", "add" -> x + y
+            "minus" -> x - y
+            "divided by" -> if (y == 0.0) return null else x / y
+            "percent of" -> x * y / 100
+            else -> x * y
+        }
+        return if (result % 1.0 == 0.0) result.toLong().toString()
+               else String.format(java.util.Locale.US, "%.2f", result)
     }
 
     fun isYes(text: String) = text in setOf("eh", "e", "ee", "i", "yes", "yeah", "ok", "okay")
 
     fun parse(text: String): Command {
         val t = digits(text).replace(Regex("^((please|don allah|ka) )+"), "")
-        if (t in setOf("stop", "cancel", "bari")) return Command.Stop
+        if (t in setOf("stop", "cancel", "bari", "goodbye", "good bye", "bye", "thank you",
+                "thanks", "na gode", "sai anjima")) return Command.Stop
+        calculate(t)?.let { return Command.Sum(it) }
+        if (Regex("^(good (morning|afternoon|evening)|barka da (safiya|rana|yamma))").containsMatchIn(t)) {
+            return Command.Morning
+        }
+        if (Regex("\\b(read|my) notes\\b|karanta bayanai").containsMatchIn(t)) {
+            return Command.Notes(Regex("\\b(delete|clear)\\b").containsMatchIn(t))
+        }
+        Regex("^(?:take (?:a )?note|make (?:a )?note|note that|remember that|rubuta cewa)(?: (.*))?$")
+            .find(t)?.let { return Command.Note(it.groupValues[1]) }
+        if (Regex("^(go home|go to home|exit|exit app|close app|close the app|go back|fita|koma gida)$")
+                .containsMatchIn(t)) return Command.Home
 
         if (Regex("\\b(flashlight|flash light|torch|fitila|tocila)\\b").containsMatchIn(t)) {
             if (Regex("\\b(off|kashe)\\b").containsMatchIn(t)) return Command.Flashlight(false)
@@ -117,9 +170,9 @@ object CommandParser {
         if (has("volume up|increase volume|kara sauti|kara murya")) return Command.Volume(true)
         if (has("volume down|reduce volume|rage sauti|rage murya")) return Command.Volume(false)
         if (has("next song|next music|waka ta gaba")) return Command.Media("next")
-        if (has("pause|stop music|tsayar da waka|kashe waka")) return Command.Media("pause")
+        if (has("pause|stop music|stop video|stop the video|tsayar da waka|kashe waka|kashe video")) return Command.Media("pause")
         if (has("play music|play song|kunna waka")) return Command.Media("play")
-        if (has("camera|kyamara|kamara")) return Command.Camera
+        if (has("camera|take (a )?(photo|picture|selfie)|dauki hoto|kyamara|kamara")) return Command.Camera
         if (has("wifi|wi fi")) return Command.Network(true)
         if (has("kunna data|kashe data|mobile data|turn on data|turn off data")) {
             return Command.Network(false)

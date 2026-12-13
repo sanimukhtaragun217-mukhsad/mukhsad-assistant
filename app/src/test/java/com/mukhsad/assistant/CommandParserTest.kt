@@ -23,5 +23,15 @@ class CommandParserTest {
         assertEquals(Command.Notifications("email"), p("check my email"))
         assertEquals(Command.Language(null), p("change language"))
         assertEquals("", CommandParser.afterWake("hello muck sad"))
+        assertEquals("", CommandParser.afterWake("hey muck sad"))
+        assertEquals(Command.Sum("1000"), p("what is twenty five times forty"))
+        assertEquals("2500 6 30 0 8 0", CommandParser.digits("two thousand five hundred six thirty zero eight zero"))
+        assertEquals(Command.Note("buy fuel"), p("take a note buy fuel"))
+        assertEquals(Command.Home, p("go home"))
+        assertEquals(Command.Media("pause"), p("stop the video"))
+        assertEquals(Command.Stop, p("goodbye"))
+        assertEquals(true, Knowledge.answer("give me business advice", false) != null)
+        assertEquals(true, Knowledge.answer("tell me more", false) != null)
+        assertEquals(null, Knowledge.answer("he dealt", false))
     }
 }

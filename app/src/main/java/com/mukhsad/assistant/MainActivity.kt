@@ -25,10 +25,7 @@ class MainActivity : AppCompatActivity() {
         orb = findViewById(R.id.orb)
         orb.setOnClickListener { talk() }
         findViewById<Button>(R.id.talk).setOnClickListener { talk() }
-        findViewById<Button>(R.id.lang).setOnClickListener {
-            prefs.edit().putBoolean("hausa", !prefs.getBoolean("hausa", true)).apply()
-            label()
-        }
+        findViewById<Button>(R.id.lang).setOnClickListener { chooseLanguage() }
         findViewById<Button>(R.id.settings).setOnClickListener { showSettings() }
 
         val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO,
@@ -64,9 +61,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun talk() = startVoice(VoiceService.TALK)
 
+    private val hausa get() = prefs.getBoolean("lang_hausa", false)
+    private fun t(en: String, ha: String) = if (hausa) ha else en
+
+    private fun chooseLanguage() {
+        AlertDialog.Builder(this).setTitle(t("Choose language", "Zaɓi yare"))
+            .setSingleChoiceItems(arrayOf("English", "Hausa"), if (hausa) 1 else 0) { dialog, which ->
+                prefs.edit().putBoolean("lang_hausa", which == 1).apply()
+                label()
+                dialog.dismiss()
+            }.show()
+    }
+
     private fun label() {
-        findViewById<Button>(R.id.lang).text =
-            if (prefs.getBoolean("hausa", true)) "Yare: Hausa" else "Language: English"
+        findViewById<Button>(R.id.lang).text = t("🌐  English", "🌐  Hausa")
+        findViewById<Button>(R.id.settings).text = t("⚙  Settings", "⚙  Saituna")
+        findViewById<Button>(R.id.talk).text =
+            t("🎙  Tap or say: Hey MUKHSAD", "🎙  Danna ko ce: Hey MUKHSAD")
+        val reply = findViewById<TextView>(R.id.reply)
+        if (VoiceService.state.reply == null) {
+            reply.setText(if (hausa) R.string.help_ha else R.string.help)
+        }
     }
 
     private fun render(state: VoiceService.State) {
@@ -81,11 +96,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSettings() {
         val items = arrayOf(
-            "1. Buɗe apps daga bango (Display over other apps)",
-            "2. Kada waya ta kashe shi (Battery: Unrestricted)",
-            "3. Gemini AI key (don tambayoyi)",
-            "Tsayar da MUKHSAD / Stop")
-        AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
+            t("1. Open apps from background (Display over other apps)", "1. Buɗe apps daga bango"),
+            t("2. Keep it running (Battery: Unrestricted)", "2. Kada waya ta kashe shi (Battery)"),
+            t("3. Gemini AI key (online chat)", "3. Gemini AI key (hira da data)"),
+            t("Stop MUKHSAD", "Tsayar da MUKHSAD"))
+        AlertDialog.Builder(this).setTitle(t("Settings", "Saituna")).setItems(items) { _, which ->
             val app = Uri.parse("package:$packageName")
             when (which) {
                 0 -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app))

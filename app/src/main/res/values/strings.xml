@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="help">Ka ce "Hello MUKHSAD", ka jira amsa, sannan:\n\n🔦  Kunna fitila · Turn on flashlight\n📞  Kira Yakubu · Call Yakubu\n📱  Bude WhatsApp · Open camera\n⏰  Saita alarm 6 30 · Set timer 5 minutes\n🔊  Kara sauti · Volume down\n🎵  Kunna waka · Next song\n🗺  Kai ni Kaduna · Navigate to Kano\n✉  Tura sako zuwa Yakubu\n📧  Check my email\n🌐  Change language\n🔎  Bincika farashin mota</string>
+    <string name="help">Say \"Hey MUKHSAD\", wait, then try:\n\n📱  Open WhatsApp · Open Gmail · Go home\n📞  Call Musa\n🔦  Turn on flashlight · Volume down · Stop video\n⏰  Set alarm six thirty · Take a photo\n🧮  What is 25 times 40\n📝  Take a note · Read my notes\n💬  Business advice · Study advice · Tell me more\n👋  Good morning · Goodbye</string>
+    <string name="help_ha">Ka ce \"Hey MUKHSAD\", ka jira, sannan:\n\n📱  Bude WhatsApp · Koma gida\n📞  Kira Musa\n🔦  Kunna fitila · Rage sauti · Kashe video\n⏰  Saita alarm · Dauki hoto\n💬  Shawarar kasuwanci · Karatu · Lafiya\n👋  Sai anjima</string>
 </resources>

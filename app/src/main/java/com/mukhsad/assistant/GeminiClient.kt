@@ -7,6 +7,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object GeminiClient {
+    private val history = mutableListOf<Pair<String, String>>()
+
+    private fun turn(role: String, text: String) = JSONObject().put("role", role)
+        .put("parts", JSONArray().put(JSONObject().put("text", text)))
+
     fun ask(key: String, model: String, question: String, hausa: Boolean): String {
         val language = if (hausa) "Hausa" else "English"
         fun parts(text: String) = JSONArray().put(JSONObject().put("text", text))
@@ -19,9 +24,14 @@ object GeminiClient {
                 "set timer N minutes, volume up, volume down, play music, pause, next song, " +
                 "open camera, open wifi, navigate to PLACE, send message to NAME, " +
                 "search QUERY, status. Otherwise reply in $language, " +
-                "in at most three short sentences, plain text only.")))
-            .put("contents", JSONArray().put(
-                JSONObject().put("role", "user").put("parts", parts(question))))
+                "in at most three short sentences, plain text only. Give general advice " +
+                "on health, and send people to a doctor or emergency care when needed.")))
+            .put("contents", JSONArray().apply {
+                synchronized(history) {
+                    history.forEach { put(turn("user", it.first)); put(turn("model", it.second)) }
+                }
+                put(turn("user", question))
+            })
 
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
         val con = url.openConnection() as HttpURLConnection
@@ -38,10 +48,15 @@ object GeminiClient {
             val reply = JSONObject(con.inputStream.bufferedReader().use { it.readText() })
             val out = reply.getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content").getJSONArray("parts")
-            return (0 until out.length())
+            val answer = (0 until out.length())
                 .map { out.getJSONObject(it) }
                 .filter { !it.optBoolean("thought") }
                 .joinToString("") { it.optString("text") }
+            synchronized(history) {
+                history.add(question to answer)
+                if (history.size > 4) history.removeAt(0)
+            }
+            return answer
         } finally {
             con.disconnect()
         }

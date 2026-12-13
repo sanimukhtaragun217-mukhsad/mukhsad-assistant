@@ -127,6 +127,8 @@ class DeviceActions(private val context: Context) {
         return open(intent)
     }
 
+    fun home() = open(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+
     fun camera() = open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
 
     fun navigate(place: String) =
