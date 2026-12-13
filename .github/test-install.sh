@@ -8,7 +8,7 @@ adb install -g $APK || exit 1
 adb logcat -c
 adb shell am start -W -n com.mukhsad.assistant/.MainActivity
 sleep 40
-echo "---- APP LOG ----"
-adb logcat -d | grep -E "FATAL|AndroidRuntime|VoskAPI|mukhsad" | head -60
-if adb logcat -d | grep -q "FATAL EXCEPTION"; then echo "APP CRASHED"; exit 1; fi
-adb shell pidof com.mukhsad.assistant && echo "APP IS RUNNING"
+echo "---- CRASH LOG ----"
+adb logcat -d -b crash | head -60
+adb logcat -d | grep -E "Fatal signal|has died|Force finishing|lowmemorykiller|UnsatisfiedLink|>>> com.mukhsad|Model is loaded|Process com.mukhsad" | head -30
+if adb shell pidof com.mukhsad.assistant; then echo "APP IS RUNNING"; else echo "APP NOT RUNNING"; exit 1; fi
