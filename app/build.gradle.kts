@@ -13,7 +13,11 @@ android {
         targetSdk = 34
         versionCode = 3
         versionName = "0.3"
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        // The emulator test passes -PemulatorTest; phones only need the ARM libraries
+        ndk {
+            if (project.hasProperty("emulatorTest")) abiFilters += "x86_64"
+            else abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
     }
     // One key for every build, so a new APK installs over the old one
     val keystore = file(System.getProperty("user.home") + "/mukhsad.keystore")
