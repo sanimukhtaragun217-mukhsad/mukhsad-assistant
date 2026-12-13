@@ -82,17 +82,15 @@ class MainActivity : AppCompatActivity() {
     private fun showSettings() {
         val items = arrayOf(
             "1. Buɗe apps daga bango (Display over other apps)",
-            "2. Karanta email da saƙonni (Notification access)",
-            "3. Kada waya ta kashe shi (Battery: Unrestricted)",
-            "4. Gemini AI key (don tambayoyi)",
+            "2. Kada waya ta kashe shi (Battery: Unrestricted)",
+            "3. Gemini AI key (don tambayoyi)",
             "Tsayar da MUKHSAD / Stop")
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, which ->
             val app = Uri.parse("package:$packageName")
             when (which) {
                 0 -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app))
-                1 -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                2 -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-                3 -> showAiSettings()
+                1 -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
+                2 -> showAiSettings()
                 else -> stopService(Intent(this, VoiceService::class.java))
             }
         }.show()

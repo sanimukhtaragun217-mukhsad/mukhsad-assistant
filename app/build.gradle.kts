@@ -11,9 +11,19 @@ android {
         applicationId = "com.mukhsad.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+    }
+    // One key for every build, so a new APK installs over the old one
+    val keystore = file(System.getProperty("user.home") + "/mukhsad.keystore")
+    if (keystore.exists()) {
+        signingConfigs.getByName("debug") {
+            storeFile = keystore
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

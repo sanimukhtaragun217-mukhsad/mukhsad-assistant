@@ -275,7 +275,8 @@ class VoiceService : Service() {
     private fun run(command: Command, raw: String, hausa: Boolean) {
         val needsScreen = command is Command.OpenApp || command is Command.Alarm ||
             command is Command.Timer || command is Command.Navigate || command is Command.Search ||
-            command is Command.Network || command is Command.Message || command == Command.Camera
+            command is Command.Network || command is Command.Message || command == Command.Camera ||
+            command is Command.Notifications
         if (needsScreen && device.isLocked()) {
             say(if (hausa) "Ka buɗe wayar tukuna." else "Please unlock the phone first.", hausa)
             return
@@ -325,14 +326,9 @@ class VoiceService : Service() {
                 say(if (newHausa) "To, yanzu Hausa." else "OK, English now.", newHausa)
             }
             is Command.Notifications -> {
-                val list = Notifications.latest(command.kind)
-                when {
-                    list == null -> say(if (hausa) "Ka ba ni izinin karanta sanarwa a Settings."
-                        else "Allow notification access in Settings.", hausa)
-                    list.isEmpty() -> say(if (hausa) "Babu sabon abu." else "Nothing new.", hausa)
-                    else -> say((if (hausa) "Akwai ${list.size}. " else "You have ${list.size}. ") +
-                        list.take(3).joinToString(". "), hausa)
-                }
+                val app = device.findApp(if (command.kind == "message") "messages" else "gmail")
+                if (app == null) done(false, "", "", hausa)
+                else done(device.open(app.second), "Na bude ${app.first}.", "Opening ${app.first}.", hausa)
             }
             is Command.Volume -> {
                 device.volume(command.up)
