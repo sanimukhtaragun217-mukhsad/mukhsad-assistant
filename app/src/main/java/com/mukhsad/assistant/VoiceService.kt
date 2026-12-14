@@ -502,7 +502,7 @@ class VoiceService : Service() {
                 "Ina nuna maka hanya.", "Showing the way.", hausa)
             is Command.Search -> done(device.search(command.query),
                 "Ina bincikawa.", "Searching.", hausa)
-            is Command.Network -> done(device.panel(command.kind),
+            is Command.Panel -> done(device.panel(command.kind),
                 "Ga settings, ka kunna da hannunka.", "Here are the settings.", hausa)
             is Command.Message -> {
                 val contact = device.findContact(command.target)
