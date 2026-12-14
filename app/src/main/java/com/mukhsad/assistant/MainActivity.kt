@@ -31,6 +31,12 @@ class MainActivity : AppCompatActivity() {
         val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO,
             Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)
         if (android.os.Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+        wanted.add(Manifest.permission.READ_PHONE_STATE)
+        wanted.add(Manifest.permission.READ_CALL_LOG)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            wanted.add(Manifest.permission.READ_MEDIA_AUDIO)
+            wanted.add(Manifest.permission.READ_MEDIA_VIDEO)
+        } else wanted.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         requestPermissions(wanted.toTypedArray(), 1)
     }
 
@@ -95,20 +101,42 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettings() {
-        val items = arrayOf(
-            t("1. Open apps from background (Display over other apps)", "1. Buɗe apps daga bango"),
-            t("2. Keep it running (Battery: Unrestricted)", "2. Kada waya ta kashe shi (Battery)"),
-            t("3. Gemini AI key (online chat)", "3. Gemini AI key (hira da data)"),
-            t("Stop MUKHSAD", "Tsayar da MUKHSAD"))
-        AlertDialog.Builder(this).setTitle(t("Settings", "Saituna")).setItems(items) { _, which ->
-            val app = Uri.parse("package:$packageName")
-            when (which) {
-                0 -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app))
-                1 -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-                2 -> showAiSettings()
-                else -> stopService(Intent(this, VoiceService::class.java))
-            }
-        }.show()
+        val app = Uri.parse("package:$packageName")
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items.add(t("Open apps from background (Display over other apps)", "Buɗe apps daga bango") to {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app)) })
+        if (Inbox.supported) {
+            items.add(t("Read messages (Notification access)", "Karanta saƙonni (Notification access)") to {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+        }
+        items.add(t("Keep it running (Battery: Unrestricted)", "Kada waya ta kashe shi (Battery)") to {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) })
+        items.add(toggle("announce", t("Announce callers and messages", "Faɗi mai kira da saƙo")))
+        items.add(toggle("adhan", t("Say when it is prayer time", "Faɗi lokacin sallah")))
+        items.add(t("Prayer city", "Garin lokacin sallah") + ": " +
+            prefs.getString("city", "Zaria") to { chooseCity() })
+        items.add(t("Gemini AI key (questions and chat)", "Gemini AI key (tambayoyi da hira)") to {
+            showAiSettings() })
+        items.add(t("Stop MUKHSAD", "Tsayar da MUKHSAD") to {
+            stopService(Intent(this, VoiceService::class.java)); Unit })
+        AlertDialog.Builder(this).setTitle(t("Settings", "Saituna"))
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .show()
+    }
+
+    private fun toggle(key: String, label: String): Pair<String, () -> Unit> {
+        val on = prefs.getBoolean(key, true)
+        return "$label: ${if (on) "ON" else "OFF"}" to {
+            prefs.edit().putBoolean(key, !on).apply()
+            showSettings()
+        }
+    }
+
+    private fun chooseCity() {
+        val cities = Prayer.cities.keys.toTypedArray()
+        AlertDialog.Builder(this).setTitle(t("Prayer city", "Zaɓi gari"))
+            .setItems(cities) { _, which -> prefs.edit().putString("city", cities[which]).apply() }
+            .show()
     }
 
     private fun showAiSettings() {

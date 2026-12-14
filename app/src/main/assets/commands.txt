@@ -106,3 +106,27 @@ eighty
 ninety
 hundred
 thousand
+open bluetooth
+turn on bluetooth
+airplane mode
+open hotspot
+open location
+prayer times
+next prayer
+what is the time
+read
+read it
+read my notifications
+play video
+close app
+square root of
+squared
+to the power of
+speed
+force
+mass
+acceleration
+kinetic energy
+voltage
+current
+resistance

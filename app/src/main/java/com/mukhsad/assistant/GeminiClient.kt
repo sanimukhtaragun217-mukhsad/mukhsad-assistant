@@ -22,7 +22,8 @@ object GeminiClient {
                 "'CMD: ' followed by one of these English forms: call NAME, open APP, " +
                 "turn on flashlight, turn off flashlight, set alarm HOUR MINUTE (24 hour), " +
                 "set timer N minutes, volume up, volume down, play music, pause, next song, " +
-                "open camera, open wifi, navigate to PLACE, send message to NAME, " +
+                "open camera, open wifi, open bluetooth, airplane mode, play SONG, play video NAME, " +
+                "read my messages, prayer times, go home, navigate to PLACE, send message to NAME, " +
                 "search QUERY, status. Otherwise reply in $language, " +
                 "in at most three short sentences, plain text only. Give general advice " +
                 "on health, and send people to a doctor or emergency care when needed.")))

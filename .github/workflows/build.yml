@@ -33,11 +33,15 @@ jobs:
           mkdir -p app/src/main/assets
           mv vosk-model-small-en-us-0.15 app/src/main/assets/model-en-us
           echo small-en-us-0.15 > app/src/main/assets/model-en-us/uuid
-      - run: gradle testDebugUnitTest assembleDebug
+      - run: gradle testLiteDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: MUKHSAD-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/full/debug/app-full-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MUKHSAD-lite-apk
+          path: app/build/outputs/apk/lite/debug/app-lite-debug.apk
 
   test-install:
     needs: build
@@ -69,7 +73,7 @@ jobs:
           mkdir -p app/src/main/assets
           mv vosk-model-small-en-us-0.15 app/src/main/assets/model-en-us
           echo small-en-us-0.15 > app/src/main/assets/model-en-us/uuid
-      - run: gradle assembleDebug -PemulatorTest && mkdir apk && cp app/build/outputs/apk/debug/app-debug.apk apk/
+      - run: gradle assembleFullDebug -PemulatorTest && mkdir apk && cp app/build/outputs/apk/full/debug/app-full-debug.apk apk/app-debug.apk
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

@@ -16,8 +16,11 @@ import android.hardware.camera2.CameraManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.content.ContentUris
+import android.os.Build
 import android.os.BatteryManager
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.PhoneLookup
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,13 +39,15 @@ class DeviceActions(private val context: Context) {
         true
     } catch (e: Exception) { false }
 
-    fun appNames(): List<String> {
+    private fun apps(): List<Pair<String, String>> {
         val pm = context.packageManager
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return pm.queryIntentActivities(main, 0).map {
-            CommandParser.normalize(it.loadLabel(pm).toString())
+            it.loadLabel(pm).toString() to it.activityInfo.packageName
         }
     }
+
+    fun appNames(): List<String> = apps().map { Match.spoken(it.first) }.filter { it.isNotBlank() }
 
     fun contactNames(): List<String> {
         if (!allowed(Manifest.permission.READ_CONTACTS)) return emptyList()
@@ -57,28 +62,58 @@ class DeviceActions(private val context: Context) {
         return names.filter { it.isNotBlank() }
     }
 
-    // Returns name and number, or null
+    fun canReadContacts() = allowed(Manifest.permission.READ_CONTACTS)
+
+    // Returns name and number of the closest contact, or null
     fun findContact(wanted: String): Pair<String, String>? {
-        if (!allowed(Manifest.permission.READ_CONTACTS)) return null
-        var best: Pair<String, String>? = null
-        var bestScore = 0
+        if (!canReadContacts()) return null
+        val all = mutableListOf<Pair<String, String>>()
         context.contentResolver.query(
             Phone.CONTENT_URI, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null
         )?.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(0) ?: continue
                 val number = c.getString(1) ?: continue
-                val n = CommandParser.normalize(name)
-                val score = when {
-                    n == wanted -> 3
-                    n.startsWith("$wanted ") -> 2
-                    " $n ".contains(" $wanted ") -> 1
-                    else -> 0
-                }
-                if (score > bestScore) { best = name to number; bestScore = score }
+                all.add(name to number)
             }
         }
-        return best
+        return Match.best(wanted, all, 0.6) { listOf(CommandParser.normalize(it.first)) }
+    }
+
+    fun callerName(number: String): String? = try {
+        val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        context.contentResolver.query(uri, arrayOf(PhoneLookup.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (e: Exception) { null }
+
+    // Songs or videos on the phone, as title and address
+    fun media(video: Boolean): List<Pair<String, Uri>> {
+        val permission = if (Build.VERSION.SDK_INT < 33) Manifest.permission.READ_EXTERNAL_STORAGE
+            else if (video) Manifest.permission.READ_MEDIA_VIDEO
+            else Manifest.permission.READ_MEDIA_AUDIO
+        if (!allowed(permission)) return emptyList()
+        val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val list = mutableListOf<Pair<String, Uri>>()
+        context.contentResolver.query(base, arrayOf("_id", "title"), null, null,
+            "date_added DESC")?.use { c ->
+            while (c.moveToNext()) {
+                val title = c.getString(1) ?: continue
+                list.add(title to ContentUris.withAppendedId(base, c.getLong(0)))
+            }
+        }
+        return list
+    }
+
+    // Returns the title that was opened, or null
+    fun findMedia(wanted: String, video: Boolean): Pair<String, Intent>? {
+        val found = Match.best(wanted, media(video), 0.55) {
+            listOf(CommandParser.normalize(it.first))
+        } ?: return null
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(found.second, if (video) "video/*" else "audio/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return found.first to intent
     }
 
     // Works from the background and on the lock screen
@@ -96,20 +131,10 @@ class DeviceActions(private val context: Context) {
 
     // Returns the app's label and the intent that opens it, or null
     fun findApp(wanted: String): Pair<String, Intent>? {
-        val pm = context.packageManager
-        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(main, 0).map {
-            it.loadLabel(pm).toString() to it.activityInfo.packageName
-        }
-        var w = wanted.replace(" ", "")
-        if (w in setOf("whatsup", "whatsapps", "whatsapp", "watsapp", "whatssapp", "whatsap",
-                "whatsapp")) w = "whatsapp"
-        if (w == "ticktock") w = "tiktok"
-        fun key(label: String) = CommandParser.normalize(label).replace(" ", "")
-        val match = apps.firstOrNull { key(it.first) == w }
-            ?: apps.firstOrNull { w.length >= 3 && key(it.first).contains(w) }
-            ?: return null
-        val intent = pm.getLaunchIntentForPackage(match.second) ?: return null
+        val match = Match.best(wanted, apps(), 0.62) {
+            listOf(Match.spoken(it.first), CommandParser.normalize(it.first))
+        } ?: return null
+        val intent = context.packageManager.getLaunchIntentForPackage(match.second) ?: return null
         return match.first to intent
     }
 
@@ -127,7 +152,7 @@ class DeviceActions(private val context: Context) {
         }
     }
 
-    fun media(action: String) {
+    fun mediaKey(action: String) {
         val code = when (action) {
             "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
             "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
@@ -163,8 +188,17 @@ class DeviceActions(private val context: Context) {
     fun search(query: String) = open(Intent(Intent.ACTION_VIEW,
         Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))))
 
-    fun networkSettings(wifi: Boolean) = open(Intent(
-        if (wifi) Settings.ACTION_WIFI_SETTINGS else Settings.ACTION_WIRELESS_SETTINGS))
+    fun panel(kind: String) = open(Intent(when (kind) {
+        "wifi" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI
+                  else Settings.ACTION_WIFI_SETTINGS
+        "data" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                  else Settings.ACTION_WIRELESS_SETTINGS
+        "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+        "airplane" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
+        "hotspot" -> Settings.ACTION_WIRELESS_SETTINGS
+        "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+        else -> Settings.ACTION_SETTINGS
+    }))
 
     fun isOnline(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

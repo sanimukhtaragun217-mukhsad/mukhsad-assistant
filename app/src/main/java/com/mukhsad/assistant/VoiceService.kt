@@ -5,6 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.telephony.TelephonyManager
+import java.util.Calendar
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
@@ -62,6 +67,71 @@ class VoiceService : Service() {
     private var session = 0
     private var pendingCall: String? = null
 
+    private var inCall = false
+    private var lastPrayer = ""
+    private val city get() = prefs.getString("city", "Zaria") ?: "Zaria"
+    private val announcing get() = prefs.getBoolean("announce", true)
+
+    private val phone = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
+                TelephonyManager.EXTRA_STATE_RINGING -> {
+                    inCall = true
+                    stopMic()
+                    @Suppress("DEPRECATION")
+                    val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER) ?: return
+                    ringing(number)
+                }
+                TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+                    inCall = true
+                    speaker.stop()
+                    busy = false
+                    sleep()
+                    stopMic()
+                }
+                else -> if (inCall) {
+                    inCall = false
+                    speaker.stop()
+                    busy = false
+                    sleep()
+                    listenSoon(1500)
+                }
+            }
+        }
+    }
+
+    // Says who is calling, twice, unless the phone is on silent or vibrate
+    private fun ringing(number: String) {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        if (!announcing || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        val name = device.callerName(number) ?: t("an unknown number", "wata lamba da ba ka ajiye ba")
+        val line = t("$name is calling you.", "$name yana kiran ka.")
+        busy = true
+        speaker.speak("$line $line", listenHausa) { busy = false }
+    }
+
+    private fun announce(text: String) {
+        if (closed || busy || inCall || !announcing || mode != Mode.SLEEP) return
+        misses = 2 // background noise afterwards just sends it back to sleep
+        say(text, listenHausa, Mode.COMMAND)
+    }
+
+    private val prayerCheck = object : Runnable {
+        override fun run() {
+            val now = Calendar.getInstance()
+            val minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            val index = Prayer.today(city, now).indexOf(minute)
+            val mark = "${now.get(Calendar.DAY_OF_YEAR)}-$index"
+            if (index >= 0 && mark != lastPrayer && prefs.getBoolean("adhan", true) && !busy && !inCall) {
+                lastPrayer = mark
+                val name = Prayer.names[index]
+                say(t("It is time for ${name.first} prayer.", "Lokacin sallar ${name.second} ya yi."),
+                    listenHausa)
+            }
+            handler.postDelayed(this, 20000)
+        }
+    }
+
     private val listenTask = Runnable { startListening() }
     private val timeoutTask = Runnable { sleep(); listenSoon() }
 
@@ -76,6 +146,13 @@ class VoiceService : Service() {
         wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mukhsad:listen").apply { acquire() }
         show(t("Loading...", "Ina shiryawa..."), "#8892B0")
+        val calls = IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(phone, calls, Context.RECEIVER_EXPORTED)
+        else registerReceiver(phone, calls)
+        Inbox.onMessage = { from, app ->
+            handler.post { announce(t("New message from $from on $app.", "Sako daga $from a $app.")) }
+        }
+        handler.post(prayerCheck)
         StorageService.unpack(this, "model-en-us", "model",
             { loaded ->
                 if (!closed) {
@@ -96,6 +173,8 @@ class VoiceService : Service() {
 
     override fun onDestroy() {
         closed = true
+        unregisterReceiver(phone)
+        Inbox.onMessage = null
         session++
         handler.removeCallbacksAndMessages(null)
         stopMic()
@@ -167,7 +246,7 @@ class VoiceService : Service() {
 
     private fun startListening() {
         val loaded = model ?: return
-        if (closed || busy) return
+        if (closed || busy || inCall) return
         stopMic()
         // With data, Google's engine understands Nigerian accents and Hausa far better
         if (mode == Mode.COMMAND && !onlineFailed && device.isOnline()) {
@@ -176,8 +255,10 @@ class VoiceService : Service() {
             return
         }
         val grammar = when (mode) {
-            Mode.SLEEP -> "[\"hello\", \"hello muck sad\", \"muck sad\", \"hello mook sad\", " +
-                "\"mook sad\", \"mac sad\", \"max sad\", \"hey muck sad\", \"hey mook sad\", \"[unk]\"]"
+            // The plain words are decoys, so that only the full phrase wakes it
+            Mode.SLEEP -> "[\"hey muck sad\", \"hey mook sad\", \"hello muck sad\", " +
+                "\"hello mook sad\", \"hey mac sad\", \"hey max sad\", \"hello\", \"hey\", " +
+                "\"muck sad\", \"[unk]\"]"
             Mode.CONFIRM -> "[\"yes\", \"okay\", \"yeah\", \"no\", \"cancel\", \"[unk]\"]"
             // A note can be any words; everything else is matched to known phrases
             Mode.COMMAND -> if (takingNote) null
@@ -241,7 +322,7 @@ class VoiceService : Service() {
     }
 
     private fun greet(hausa: Boolean) = say(
-        if (hausa) "Na'am, da me zan iya taimaka maka?" else "Yes, how can I help you?",
+        if (hausa) "Na'am, kana bukatar wani abu ne?" else "Yes? Do you need something?",
         hausa, Mode.COMMAND)
 
     private fun onHeard(raw: String) {
@@ -300,8 +381,8 @@ class VoiceService : Service() {
     private fun run(command: Command, raw: String, hausa: Boolean) {
         val needsScreen = command is Command.OpenApp || command is Command.Alarm ||
             command is Command.Timer || command is Command.Navigate || command is Command.Search ||
-            command is Command.Network || command is Command.Message || command == Command.Camera ||
-            command is Command.Notifications || command == Command.Home
+            command is Command.Panel || command is Command.Play || command is Command.Message || command == Command.Camera ||
+            (command is Command.Notifications && !Inbox.supported) || command == Command.Home
         if (needsScreen && device.isLocked()) {
             say(if (hausa) "Ka buɗe wayar tukuna." else "Please unlock the phone first.", hausa)
             return
@@ -337,7 +418,9 @@ class VoiceService : Service() {
                 val contact = if (digits.matches(Regex("\\+?\\d{3,}"))) digits to digits
                               else device.findContact(command.target)
                 if (contact == null) {
-                    say(if (hausa) "Ban samu wannan sunan ba." else "I could not find that contact.", hausa)
+                    chat(if (!device.canReadContacts()) {
+                        if (hausa) "Ka ba ni izinin Contacts." else "Please allow access to your contacts."
+                    } else if (hausa) "Ban samu ${command.target} ba." else "I could not find ${command.target}.", hausa)
                 } else {
                     pendingCall = contact.second
                     say(if (hausa) "In kira ${contact.first}? Ce eh ko a'a."
@@ -347,7 +430,7 @@ class VoiceService : Service() {
             is Command.OpenApp -> {
                 val app = device.findApp(command.name)
                 if (app == null) {
-                    say(if (hausa) "Ban samu wannan app ɗin ba." else "I could not find that app.", hausa)
+                    chat(if (hausa) "Ban samu app ${command.name} ba." else "I could not find an app called ${command.name}.", hausa)
                 } else {
                     say(if (hausa) "To, ina buɗe ${app.first}" else "OK, opening ${app.first}", hausa) {
                         device.open(app.second)
@@ -363,7 +446,23 @@ class VoiceService : Service() {
                 }, hausa)
             }
             Command.Status -> chat(device.status(hausa), hausa)
-            Command.Stop -> say(if (hausa) "To, sai anjima." else "Okay, goodbye.", hausa)
+            Command.Time -> {
+                val c = Calendar.getInstance()
+                val now = Prayer.clock(c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE))
+                chat(if (hausa) "Yanzu karfe $now." else "It is $now.", hausa)
+            }
+            is Command.Prayers -> chat(Prayer.describe(city, command.next, hausa), hausa)
+            is Command.Play -> {
+                val found = device.findMedia(command.name, command.video)
+                if (found == null) {
+                    chat(if (hausa) "Ban samu ${command.name} ba." else "I could not find ${command.name}.", hausa)
+                } else {
+                    say(if (hausa) "To, ina kunna ${found.first}" else "OK, playing ${found.first}", hausa) {
+                        device.open(found.second)
+                    }
+                }
+            }
+            Command.Stop -> say(if (hausa) "Ba komai. Sai anjima." else "You are welcome. Goodbye.", hausa)
             Command.Ask -> converse(raw, hausa)
             is Command.Language -> {
                 val newHausa = command.hausa ?: !listenHausa
@@ -371,16 +470,27 @@ class VoiceService : Service() {
                 say(if (newHausa) "To, yanzu Hausa." else "OK, English now.", newHausa)
             }
             is Command.Notifications -> {
-                val app = device.findApp(if (command.kind == "message") "messages" else "gmail")
-                if (app == null) done(false, "", "", hausa)
-                else done(device.open(app.second), "Na bude ${app.first}.", "Opening ${app.first}.", hausa)
+                if (!Inbox.supported) {
+                    val app = device.findApp(if (command.kind == "message") "messages" else "g mail")
+                    if (app == null) done(false, "", "", hausa)
+                    else done(device.open(app.second), "Na bude ${app.first}.", "Opening ${app.first}.", hausa)
+                    return
+                }
+                val list = Inbox.latest(command.kind)
+                when {
+                    list == null -> chat(if (hausa) "Ka ba ni izinin karanta sanarwa a Settings."
+                        else "Please allow notification access in Settings.", hausa)
+                    list.isEmpty() -> chat(if (hausa) "Babu sabon abu." else "Nothing new.", hausa)
+                    else -> chat((if (hausa) "Akwai ${list.size}. " else "You have ${list.size}. ") +
+                        list.take(5).joinToString(". "), hausa)
+                }
             }
             is Command.Volume -> {
                 device.volume(command.up)
                 done(true, "To.", "Done.", hausa)
             }
             is Command.Media -> {
-                device.media(command.action)
+                device.mediaKey(command.action)
                 done(true, "To.", "Done.", hausa)
             }
             is Command.Alarm -> done(device.alarm(command.hour, command.minute),
@@ -392,7 +502,7 @@ class VoiceService : Service() {
                 "Ina nuna maka hanya.", "Showing the way.", hausa)
             is Command.Search -> done(device.search(command.query),
                 "Ina bincikawa.", "Searching.", hausa)
-            is Command.Network -> done(device.networkSettings(command.wifi),
+            is Command.Network -> done(device.panel(command.kind),
                 "Ga settings, ka kunna da hannunka.", "Here are the settings.", hausa)
             is Command.Message -> {
                 val contact = device.findContact(command.target)

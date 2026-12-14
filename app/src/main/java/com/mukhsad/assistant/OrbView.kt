@@ -3,7 +3,10 @@ package com.mukhsad.assistant
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
@@ -12,6 +15,8 @@ import android.view.View
 class OrbView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
+    private val logo = BitmapFactory.decodeResource(resources, R.drawable.logo)
+    private val clip = Path()
     var color = Color.parseColor("#4ADE80")
         set(value) { field = value; invalidate() }
 
@@ -37,14 +42,19 @@ class OrbView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             paint.alpha = ((1 - p) * 170).toInt()
             canvas.drawCircle(x, y, max * (0.42f + 0.55f * p), paint)
         }
-        paint.style = Paint.Style.FILL
-        paint.color = color
+        // The logo sits in the middle, inside a ring of the status colour
+        val r = max * 0.46f
+        clip.reset()
+        clip.addCircle(x, y, r, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clip)
         paint.alpha = 255
-        canvas.drawCircle(x, y, max * 0.4f, paint)
-        paint.color = Color.parseColor("#0B1020")
-        paint.textSize = max * 0.45f
-        paint.textAlign = Paint.Align.CENTER
-        paint.isFakeBoldText = true
-        canvas.drawText("M", x, y - (paint.ascent() + paint.descent()) / 2, paint)
+        val wide = r * 1.14f
+        canvas.drawBitmap(logo, null, RectF(x - wide, y - wide, x + wide, y + wide), paint)
+        canvas.restore()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = max * 0.04f
+        paint.color = color
+        canvas.drawCircle(x, y, r, paint)
     }
 }

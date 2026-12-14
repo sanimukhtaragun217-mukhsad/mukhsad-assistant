@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg">
+<ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/logo" android:scaleType="fitCenter" android:alpha="0.10" android:importantForAccessibility="no"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:gravity="center_horizontal"
-    android:background="@drawable/bg" android:padding="20dp">
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="MUKHSAD" android:textSize="34sp" android:textStyle="bold" android:letterSpacing="0.2" android:textColor="#F5C542"/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="MUKHSAD MOTORS  •  Hausa + English" android:textSize="12sp" android:textColor="#8892B0"/>
+    android:padding="20dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="MUKHSAD" android:textSize="34sp" android:textStyle="bold" android:letterSpacing="0.2" android:textColor="#F47D16"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="GROUP" android:textSize="12sp" android:textColor="#8892B0"/>
     <com.mukhsad.assistant.OrbView android:id="@+id/orb" android:layout_width="190dp" android:layout_height="190dp" android:layout_marginTop="8dp"/>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:id="@+id/status" android:textSize="20sp" android:textStyle="bold" android:textColor="#4ADE80"/>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:id="@+id/heard" android:layout_marginTop="4dp" android:textColor="#8892B0"/>
@@ -12,9 +14,10 @@
         android:background="@drawable/card" android:padding="16dp">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:id="@+id/reply" android:textSize="17sp" android:textColor="#FFFFFF" android:lineSpacingExtra="4dp" android:text="@string/help"/>
     </ScrollView>
-    <Button android:id="@+id/talk" android:layout_width="match_parent" android:layout_height="60dp" android:textSize="18sp" android:background="@drawable/btn_gold" android:textColor="#0B1020" android:textAllCaps="false" android:textStyle="bold" android:text="🎙  Tap or say: Hey MUKHSAD"/>
+    <Button android:id="@+id/talk" android:layout_width="match_parent" android:layout_height="60dp" android:textSize="18sp" android:background="@drawable/btn_gold" android:textColor="#000000" android:textAllCaps="false" android:textStyle="bold" android:text="🎙  Tap or say: Hey MUKHSAD"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp">
         <Button android:id="@+id/lang" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:layout_marginEnd="8dp" android:background="@drawable/btn_dark" android:textColor="#FFFFFF" android:textAllCaps="false" android:textStyle="bold" android:text=""/>
         <Button android:id="@+id/settings" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:background="@drawable/btn_dark" android:textColor="#FFFFFF" android:textAllCaps="false" android:textStyle="bold" android:text="⚙  Settings"/>
     </LinearLayout>
 </LinearLayout>
+</FrameLayout>

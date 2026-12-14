@@ -11,8 +11,8 @@ android {
         applicationId = "com.mukhsad.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
         // The emulator test passes -PemulatorTest; phones only need the ARM libraries
         ndk {
             if (project.hasProperty("emulatorTest")) abiFilters += "x86_64"
@@ -28,6 +28,12 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+    }
+    // "full" reads notifications; "lite" does not, in case the phone blocks "full"
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") { dimension = "edition" }
+        create("lite") { dimension = "edition" }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

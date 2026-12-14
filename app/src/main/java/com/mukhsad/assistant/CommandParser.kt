@@ -20,14 +20,17 @@ sealed class Command {
     data class Sum(val result: String) : Command()
     object Home : Command()
     object Morning : Command()
-    data class Network(val wifi: Boolean) : Command()
+    data class Panel(val kind: String) : Command()
+    data class Play(val name: String, val video: Boolean) : Command()
+    data class Prayers(val next: Boolean) : Command()
+    object Time : Command()
     object Stop : Command()
     object Ask : Command()
 }
 
 object CommandParser {
     // Add here any other spelling the phone writes when you say "Mukhsad"
-    private val wake = Regex("\\b(?:hey )?(mukhsad|muksad|mukh sad|muk sad|maksad|muck sad|mook sad|mac sad|max sad|hello)\\b")
+    private val wake = Regex("\\b(?:hey|hello) (mukhsad|muksad|mukh sad|muk sad|maksad|muck sad|mook sad|mac sad|max sad)\\b")
     private val hausaWords = setOf("kira", "bude", "kunna", "kashe", "fitila", "nawa", "yaya",
         "menene", "me", "waye", "wane", "ina", "saita", "kara", "rage", "tsayar", "kai", "tura", "bincika", "sannu", "barka", "yaushe", "shin", "don")
     private val englishWords = setOf("call", "open", "turn", "what", "how", "who", "where",
@@ -127,7 +130,12 @@ object CommandParser {
         val t = digits(text).replace(Regex("^((please|don allah|ka) )+"), "")
         if (t in setOf("stop", "cancel", "bari", "goodbye", "good bye", "bye", "thank you",
                 "thanks", "na gode", "sai anjima")) return Command.Stop
-        calculate(t)?.let { return Command.Sum(it) }
+        (Science.solve(t) ?: calculate(t))?.let { return Command.Sum(it) }
+        if (Regex("\\b(prayer|salah|sallah|lokacin salla)").containsMatchIn(t)) {
+            return Command.Prayers(Regex("\\b(next|gaba)\\b").containsMatchIn(t))
+        }
+        if (Regex("\\b(what time|time is it|what is the time|the time now|karfe nawa)\\b")
+                .containsMatchIn(t)) return Command.Time
         if (Regex("^(good (morning|afternoon|evening)|barka da (safiya|rana|yamma))").containsMatchIn(t)) {
             return Command.Morning
         }
@@ -137,7 +145,7 @@ object CommandParser {
         Regex("^(?:take (?:a )?note|make (?:a )?note|note that|remember that|rubuta cewa)(?: (.*))?$")
             .find(t)?.let { return Command.Note(it.groupValues[1]) }
         if (Regex("^((go )?(back )?(to )?(the )?home( screen)?|go back|exit|exit app|close app|close the app|fita|koma gida)$")
-                .containsMatchIn(t)) return Command.Home
+                .containsMatchIn(t) || Regex("^(close|rufe) ").containsMatchIn(t)) return Command.Home
 
         if (Regex("\\b(flashlight|flash light|torch|fitila|tocila)\\b").containsMatchIn(t)) {
             if (Regex("\\b(off|kashe)\\b").containsMatchIn(t)) return Command.Flashlight(false)
@@ -153,8 +161,12 @@ object CommandParser {
         if (has("(check|read)( my)? (e mail|email|mail|gmail)|duba (email|imel)")) {
             return Command.Notifications("email")
         }
-        if (has("(check|read)( my)? messages?|duba sako")) return Command.Notifications("message")
-        if (has("notifications?|any update|duba sanarwa")) return Command.Notifications("all")
+        if (has("(check|read)( (my|the))? messages?|duba sako|karanta sako")) {
+            return Command.Notifications("message")
+        }
+        if (has("notifications?|any update|duba sanarwa") || t in setOf("read", "read it", "karanta")) {
+            return Command.Notifications("all")
+        }
         if (has("timer|saita lokaci")) {
             val unit = if (has("hour|hours|awa")) 3600 else if (has("second|seconds|dakika")) 1
                        else 60
@@ -173,9 +185,18 @@ object CommandParser {
         if (has("pause|stop music|stop video|stop the video|tsayar da waka|kashe waka|kashe video")) return Command.Media("pause")
         if (has("play music|play song|kunna waka")) return Command.Media("play")
         if (has("camera|take (a )?(photo|picture|selfie)|dauki hoto|kyamara|kamara")) return Command.Camera
-        if (has("wifi|wi fi")) return Command.Network(true)
-        if (has("kunna data|kashe data|mobile data|turn on data|turn off data")) {
-            return Command.Network(false)
+        if (has("bluetooth")) return Command.Panel("bluetooth")
+        if (has("airplane|aeroplane|flight mode")) return Command.Panel("airplane")
+        if (has("hotspot|hot spot")) return Command.Panel("hotspot")
+        if (has("location|gps")) return Command.Panel("location")
+        if (has("wifi|wi fi")) return Command.Panel("wifi")
+        if (has("kunna data|kashe data|mobile data|turn on data|turn off data|open data")) {
+            return Command.Panel("data")
+        }
+        if (t == "open settings" || t == "open setting") return Command.Panel("settings")
+        rest("play (?:the )?video|watch|kunna bidiyon?")?.let { return Command.Play(it, true) }
+        rest("play(?: the)?(?: song| music)?|kunna wakar")?.let {
+            return Command.Play(it.trim(), false)
         }
         rest("navigate to|take me to|directions to|kai ni|nuna min hanyar")?.let {
             return Command.Navigate(it)
